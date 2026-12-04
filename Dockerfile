@@ -47,6 +47,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY apps/api/package.json ./package.json
 COPY --from=build /app/apps/api/dist ./dist
 COPY --from=build /app/apps/web/dist ./web
+# Files used by one-off data migrations (see apps/api/src/services/migrations.ts).
+COPY apps/api/migration-assets ./migration-assets
 
 # Uploaded resumes live here - mount a persistent volume at /data in Easypanel.
 RUN mkdir -p /data/uploads && chown -R node:node /data

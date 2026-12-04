@@ -197,3 +197,12 @@ const announcementSchema = new Schema(
 export type Announcement = InferSchemaType<typeof announcementSchema>;
 export type AnnouncementDoc = HydratedDocument<Announcement>;
 export const AnnouncementModel = mongoose.model("Announcement", announcementSchema);
+
+/* ------------------------------------------------------------- migration */
+
+/** One row per data migration that has run, so each runs exactly once. */
+const migrationSchema = new Schema({
+  name: { type: String, required: true, unique: true },
+  appliedAt: { type: Date, default: () => new Date() },
+});
+export const MigrationModel = mongoose.model("Migration", migrationSchema);
