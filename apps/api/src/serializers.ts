@@ -3,6 +3,7 @@ import {
   DIGIBIZZ,
   type AnnouncementDTO,
   type ApiKeyDTO,
+  type SharedApplicationDTO,
   type ApplicationDTO,
   type ApplicationStatus,
   type OpportunityDTO,
@@ -10,6 +11,7 @@ import {
   type UserDTO,
 } from "@digibizz/jobs-shared";
 import { Types } from "mongoose";
+import { SHARE_LINK_DAYS } from "./models";
 import type { AnnouncementDoc, ApiKeyDoc, ApplicationDoc, Opportunity, OpportunityDoc, UserDoc } from "./models";
 
 const iso = (d: Date | null | undefined) => (d ? new Date(d).toISOString() : null);
@@ -130,6 +132,12 @@ export function toApplicationDTO(a: ApplicationDoc, opts: { withCandidate?: bool
           organizationName: DIGIBIZZ.name,
         }
       : { id: String(opp), slug: "", title: "Removed opportunity", type: "job", deadline: null, publicStatus: "closed", organizationName: DIGIBIZZ.name },
+    ...(opts.withCandidate
+      ? {
+          shareToken: a.shareToken ?? null,
+          shareExpiresAt: a.shareTokenAt ? new Date(a.shareTokenAt.getTime() + SHARE_LINK_DAYS * 86_400_000).toISOString() : null,
+        }
+      : {}),
     ...(opts.withCandidate && user && typeof user === "object" && "email" in user
       ? {
           candidate: {
@@ -179,5 +187,29 @@ export function toAnnouncementDTO(a: AnnouncementDoc): AnnouncementDTO {
     live: isAnnouncementLive(a),
     createdAt: iso(a.createdAt)!,
     updatedAt: iso(a.updatedAt)!,
+  };
+}
+
+export function toSharedApplicationDTO(a: ApplicationDoc): SharedApplicationDTO {
+  const opp = a.opportunity as unknown as OpportunityDoc | null;
+  const u = a.user as unknown as UserDoc | null;
+  return {
+    candidate: {
+      name: u?.name ?? "Candidate",
+      email: u?.email ?? "",
+      phone: a.phone || u?.phone || "",
+      city: a.city || u?.city || "",
+      headline: u?.headline ?? "",
+      education: u?.education ?? "",
+      experienceYears: u?.experienceYears ?? null,
+      skills: u?.skills ?? [],
+      linkedinUrl: u?.linkedinUrl ?? "",
+    },
+    opportunity: { title: opp?.title ?? "Removed opportunity", type: opp?.type ?? "job", organizationName: DIGIBIZZ.name },
+    appliedAt: iso(a.createdAt)!,
+    source: a.source,
+    expectedSalary: a.expectedSalary ?? null,
+    coverLetter: a.coverLetter,
+    resume: a.resume ? { fileName: a.resume.fileName, mimeType: a.resume.mimeType, size: a.resume.size } : null,
   };
 }

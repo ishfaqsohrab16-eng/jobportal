@@ -43,6 +43,7 @@ const AdminOpportunityEditor = lazy(() => import("@/pages/admin/OpportunityEdito
 const AdminApplications = lazy(() => import("@/pages/admin/Applications"));
 const AdminCandidates = lazy(() => import("@/pages/admin/Candidates"));
 const AdminApiKeys = lazy(() => import("@/pages/admin/ApiKeys"));
+const SharedApplication = lazy(() => import("@/pages/public/SharedApplication"));
 const AdminAnnouncements = lazy(() => import("@/pages/admin/Announcements"));
 const AdminSettings = lazy(() => import("@/pages/admin/Settings"));
 
@@ -122,6 +123,7 @@ export default function App() {
           <Route path="/register" element={<Register />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/shared/applications/:token" element={<SharedApplication />} />
 
           <Route
             path="/admin"

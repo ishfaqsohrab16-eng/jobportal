@@ -19,7 +19,7 @@ import {
 import { currentUser, requireAuth, requireRole } from "../lib/auth";
 import { badRequest, body, conflict, escapeRegex, notFound, objectIdParam, query } from "../lib/http";
 import { removeFile, RESUME_DIR, sendStoredFile } from "../lib/uploads";
-import { AnnouncementModel, ApiKeyModel, ApiUsageModel, ApplicationModel, OpportunityModel, UserModel, type OpportunityDoc, type UserDoc } from "../models";
+import { AnnouncementModel, ApiKeyModel, refreshShareLink, ApiUsageModel, ApplicationModel, OpportunityModel, UserModel, type OpportunityDoc, type UserDoc } from "../models";
 import { toAnnouncementDTO, toApiKeyDTO, toApplicationDTO, toOpportunityDTO, toUserDTO } from "../serializers";
 import { sendApplicationStatusEmail } from "../services/email";
 import { hashApiKey } from "../partner/auth";
@@ -262,6 +262,7 @@ adminRouter.get("/applications", async (req, res) => {
           .limit(q.limit),
     ApplicationModel.countDocuments(filter),
   ]);
+  await Promise.all(docs.map((a) => refreshShareLink(a)));
   res.json(paginate(docs.map((a) => toApplicationDTO(a, { withCandidate: true })), q.page, q.limit, total));
 });
 
@@ -309,6 +310,7 @@ adminRouter.patch("/applications/:id/status", async (req, res) => {
   app.status = input.status;
   app.history.push({ status: input.status, note: input.note, at: new Date(), by: currentUser(req)._id });
   await app.save();
+  await refreshShareLink(app);
   await app.populate(["opportunity", "user"]);
 
   if (changed) {
@@ -316,6 +318,15 @@ adminRouter.patch("/applications/:id/status", async (req, res) => {
     const opp = app.opportunity as unknown as OpportunityDoc | null;
     if (candidate?.email && opp?.title) void sendApplicationStatusEmail(candidate, opp, input.status, input.note);
   }
+  res.json(toApplicationDTO(app, { withCandidate: true }));
+});
+
+/** Replace an application's share link; the old link stops working. */
+adminRouter.post("/applications/:id/share-link", async (req, res) => {
+  const app = await ApplicationModel.findById(objectIdParam(req));
+  if (!app) throw notFound("Application");
+  await refreshShareLink(app, true);
+  await app.populate(["opportunity", "user"]);
   res.json(toApplicationDTO(app, { withCandidate: true }));
 });
 

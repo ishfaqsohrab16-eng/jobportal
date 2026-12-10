@@ -123,6 +123,21 @@ export interface ApplicationDTO {
     organizationName: string;
   };
   candidate?: Pick<UserDTO, "id" | "name" | "email" | "headline" | "skills" | "experienceYears" | "education">;
+  /** Admin only: secret for the read-only share link. */
+  shareToken?: string | null;
+  /** Admin only: when the share link stops working (it is then replaced automatically). */
+  shareExpiresAt?: string | null;
+}
+
+/** What anyone holding an application's share link can see. */
+export interface SharedApplicationDTO {
+  candidate: { name: string; email: string; phone: string; city: string; headline: string; education: string; experienceYears: number | null; skills: string[]; linkedinUrl: string };
+  opportunity: { title: string; type: OpportunityType; organizationName: string };
+  appliedAt: string;
+  source: string;
+  expectedSalary: number | null;
+  coverLetter: string;
+  resume: { fileName: string; mimeType: string; size: number } | null;
 }
 
 export interface ApiKeyDTO {

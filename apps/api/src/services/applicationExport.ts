@@ -15,7 +15,8 @@ import {
 } from "@digibizz/jobs-shared";
 import { escapeRegex } from "../lib/http";
 import { RESUME_DIR } from "../lib/uploads";
-import { ApplicationModel, OpportunityModel, UserModel, type Application, type ApplicationDoc, type OpportunityDoc, type UserDoc } from "../models";
+import { config } from "../config";
+import { ApplicationModel, OpportunityModel, refreshShareLink, UserModel, type Application, type ApplicationDoc, type OpportunityDoc, type UserDoc } from "../models";
 
 /** Exports are capped so one click can't pull an unbounded collection into memory. */
 export const EXPORT_MAX_ROWS = 10_000;
@@ -102,6 +103,8 @@ export async function findForExport(q: ApplicationFilter) {
     .limit(EXPORT_MAX_ROWS)
     .populate("opportunity")
     .populate("user");
+  // Exported share links must be live, so renew any that have expired.
+  for (const d of docs) await refreshShareLink(d);
   return q.sort === "name" ? sortByName(docs) : docs;
 }
 
@@ -145,6 +148,7 @@ const COLUMNS = [
   { header: "Skills", key: "skills", width: 32 },
   { header: "LinkedIn", key: "linkedin", width: 28 },
   { header: "Resume", key: "resume", width: 40 },
+  { header: "Share link (30 days)", key: "shareLink", width: 40 },
   { header: "Cover letter", key: "coverLetter", width: 60 },
   { header: "Last updated", key: "updatedOn", width: 13 },
 ] as const;
@@ -171,6 +175,7 @@ function toRows(docs: ApplicationDoc[], resumeRef: (a: ApplicationDoc) => string
       skills: (u?.skills ?? []).join(", "),
       linkedin: u?.linkedinUrl ?? "",
       resume: a.resume ? resumeRef(a) : "",
+      shareLink: a.shareToken ? `${config.publicWebUrl}/shared/applications/${a.shareToken}` : "",
       coverLetter: a.coverLetter,
       updatedOn: a.updatedAt,
     };
@@ -191,6 +196,10 @@ function buildWorkbook(rows: Row[], linkResumes: boolean) {
     if (r.resume && linkResumes) {
       cell.value = { text: String(r.resume), hyperlink: String(r.resume) };
       cell.font = { color: { argb: "FF2563EB" }, underline: true };
+    }
+    if (r.shareLink) {
+      row.getCell("shareLink").value = { text: String(r.shareLink), hyperlink: String(r.shareLink) };
+      row.getCell("shareLink").font = { color: { argb: "FF2563EB" }, underline: true };
     }
     if (r.linkedin) {
       row.getCell("linkedin").value = { text: String(r.linkedin), hyperlink: String(r.linkedin) };

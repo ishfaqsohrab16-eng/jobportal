@@ -234,6 +234,37 @@ describe("application filters and exports", () => {
   });
 });
 
+describe("application share links", () => {
+  it("gives each application a read-only link that can be renewed and expires after 30 days", async () => {
+    const list = await admin.get("/api/admin/applications").expect(200);
+    const item = list.body.items[0];
+    expect(item.shareToken).toMatch(/^[\w-]{20,}$/);
+    expect(new Date(item.shareExpiresAt).getTime()).toBeGreaterThan(Date.now() + 29 * 86_400_000);
+
+    const shared = await request(app).get(`/api/shared/applications/${item.shareToken}`).expect(200);
+    expect(shared.body.candidate.email).toBe(item.candidate.email);
+    expect(shared.body.opportunity.title).toBe(item.opportunity.title);
+    expect(shared.body).not.toHaveProperty("history");
+    expect(shared.headers["x-robots-tag"]).toContain("noindex");
+    const pdf = await request(app).get(`/api/shared/applications/${item.shareToken}/resume`).expect(200);
+    expect(pdf.headers["content-disposition"]).toMatch(/^inline/);
+
+    const renewed = await admin.post(`/api/admin/applications/${item.id}/share-link`).expect(200);
+    expect(renewed.body.shareToken).not.toBe(item.shareToken);
+    await request(app).get(`/api/shared/applications/${item.shareToken}`).expect(404);
+
+    // Age the link past 30 days: the public page refuses it, the admin list renews it.
+    const { ApplicationModel } = await import("../src/models");
+    await ApplicationModel.updateOne({ _id: item.id }, { $set: { shareTokenAt: new Date(Date.now() - 31 * 86_400_000) } });
+    await request(app).get(`/api/shared/applications/${renewed.body.shareToken}`).expect(410);
+    const again = await admin.get("/api/admin/applications").expect(200);
+    const fresh = again.body.items.find((a: { id: string }) => a.id === item.id);
+    expect(fresh.shareToken).not.toBe(renewed.body.shareToken);
+    await request(app).get(`/api/shared/applications/${fresh.shareToken}`).expect(200);
+    await request(app).get("/api/shared/applications/not-a-real-token-value-here").expect(404);
+  });
+});
+
 describe("announcements", () => {
   it("lets admins publish, schedule, switch off and delete site-wide banners", async () => {
     await candidate.post("/api/admin/announcements").send({ message: "Hi there" }).expect(403);

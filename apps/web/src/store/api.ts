@@ -23,6 +23,7 @@ import type {
   ProfileInput,
   PublicStats,
   RegisterInput,
+  SharedApplicationDTO,
   UserDTO,
 } from "@digibizz/jobs-shared";
 
@@ -142,6 +143,11 @@ export const api = createApi({
       query: (params) => ({ url: "/admin/applications", params: clean(params) }),
       providesTags: ["Application"],
     }),
+    sharedApplication: b.query<SharedApplicationDTO, string>({ query: (token) => `/shared/applications/${encodeURIComponent(token)}` }),
+    renewShareLink: b.mutation<ApplicationDTO, string>({
+      query: (id) => ({ url: `/admin/applications/${id}/share-link`, method: "POST" }),
+      invalidatesTags: ["Application"],
+    }),
     applicationFacets: b.query<ApplicationFacets, void>({ query: () => "/admin/applications/facets", providesTags: ["Application"] }),
     setApplicationStatus: b.mutation<ApplicationDTO, { id: string; status: ApplicationStatus; note?: string }>({
       query: ({ id, ...body }) => ({ url: `/admin/applications/${id}/status`, method: "PATCH", body }),
@@ -212,6 +218,8 @@ export const {
   useAdminApplicationsQuery,
   useSetApplicationStatusMutation,
   useApplicationFacetsQuery,
+  useSharedApplicationQuery,
+  useRenewShareLinkMutation,
   useCandidatesQuery,
   usePublicAnnouncementsQuery,
   useAdminAnnouncementsQuery,
