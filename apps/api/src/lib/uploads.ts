@@ -49,3 +49,13 @@ export function removeFile(dir: string, storedName: string | null | undefined) {
   if (!storedName) return;
   fs.promises.unlink(path.join(dir, path.basename(storedName))).catch(() => undefined);
 }
+
+/** Stream a stored file for viewing in the browser (e.g. a PDF in an iframe). */
+export function sendStoredFileInline(res: Response, next: NextFunction, dir: string, storedName: string, fileName: string, mimeType: string) {
+  res.setHeader("Content-Type", mimeType);
+  res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(fileName)}`);
+  res.sendFile(path.join(dir, path.basename(storedName)), { dotfiles: "allow" }, (err) => {
+    if (!err || res.headersSent) return;
+    next((err as { status?: number }).status === 404 ? notFound("File") : err);
+  });
+}

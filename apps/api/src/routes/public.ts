@@ -1,3 +1,4 @@
+import path from "node:path";
 import { Router } from "express";
 import {
   OPPORTUNITY_TYPES,
@@ -8,12 +9,48 @@ import {
   type PublicStats,
 } from "@digibizz/jobs-shared";
 import { optionalAuth } from "../lib/auth";
-import { notFound, query } from "../lib/http";
-import { AnnouncementModel, ApplicationModel, OpportunityModel } from "../models";
-import { toAnnouncementDTO, toOpportunityDTO } from "../serializers";
+import { HttpError, notFound, query } from "../lib/http";
+import { AnnouncementModel, ApplicationModel, OpportunityModel, shareLinkCutoff } from "../models";
+import { toAnnouncementDTO, toOpportunityDTO, toSharedApplicationDTO } from "../serializers";
+import { RESUME_DIR, sendStoredFile, sendStoredFileInline } from "../lib/uploads";
 import { buildListFilter, liveFilter, sortFor } from "../services/opportunities";
 
 export const publicRouter = Router();
+
+/* ------------------------------------------- read-only application share links */
+
+async function sharedApplication(token: string | undefined) {
+  if (!token || !/^[A-Za-z0-9_-]{20,64}$/.test(token)) throw notFound("Application");
+  const app = await ApplicationModel.findOne({ shareToken: token }).populate("opportunity").populate("user");
+  if (!app) throw notFound("Application");
+  if (!app.shareTokenAt || app.shareTokenAt <= shareLinkCutoff()) {
+    throw new HttpError(410, "link_expired", "This link has expired. Ask DigiBizz for a new one.");
+  }
+  return app;
+}
+
+const privateHeaders = (res: import("express").Response) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  res.setHeader("Referrer-Policy", "no-referrer");
+};
+
+publicRouter.get("/shared/applications/:token", async (req, res) => {
+  const app = await sharedApplication(req.params.token);
+  privateHeaders(res);
+  res.json(toSharedApplicationDTO(app));
+});
+
+/** Inline for the online viewer; ?download=1 saves it instead. */
+publicRouter.get("/shared/applications/:token/resume", async (req, res, next) => {
+  const app = await sharedApplication(req.params.token);
+  if (!app.resume) throw notFound("Resume");
+  privateHeaders(res);
+  const name = (app.user as unknown as { name?: string })?.name ?? "candidate";
+  const fileName = `${name.replace(/[^\w -]/g, "")} - resume${path.extname(app.resume.storedName)}`;
+  if (req.query.download) sendStoredFile(res, next, RESUME_DIR, app.resume.storedName, fileName);
+  else sendStoredFileInline(res, next, RESUME_DIR, app.resume.storedName, fileName, app.resume.mimeType);
+});
 
 /** Site-wide banners that are switched on and inside their schedule. Shown on every page. */
 publicRouter.get("/announcements", async (_req, res) => {

@@ -3,7 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { ensureUploadDirs, RESUME_DIR } from "../lib/uploads";
-import { ApplicationModel, MigrationModel, OpportunityModel, UserModel } from "../models";
+import { ApplicationModel, MigrationModel, newShareToken, OpportunityModel, UserModel } from "../models";
 
 /**
  * Data migrations, run once each on startup (after the admin exists).
@@ -97,6 +97,16 @@ async function addOfflineApplication(a: OfflineApplication): Promise<boolean> {
   return true;
 }
 
+/** Give every application stored before share links existed its own link. */
+async function backfillShareTokens(): Promise<boolean> {
+  const missing = await ApplicationModel.collection.find({ $or: [{ shareToken: { $exists: false } }, { shareToken: null }] }, { projection: { _id: 1 } }).toArray();
+  for (const { _id } of missing) {
+    await ApplicationModel.collection.updateOne({ _id }, { $set: { shareToken: newShareToken(), shareTokenAt: new Date() } });
+  }
+  if (missing.length) console.log(`[migration] added share links to ${missing.length} application(s)`);
+  return true;
+}
+
 const MIGRATIONS: { name: string; run: () => Promise<boolean> }[] = [
   {
     name: "2026-12-04-offline-application-me-officer-syed-azib-anjum-shah",
@@ -120,6 +130,8 @@ const MIGRATIONS: { name: string; run: () => Promise<boolean> }[] = [
 ];
 
 export async function runMigrations(): Promise<void> {
+  // Not recorded: cheap, and also covers anything inserted without the default.
+  await backfillShareTokens().catch((err) => console.error("[migration] share links:", err));
   for (const m of MIGRATIONS) {
     if (await MigrationModel.exists({ name: m.name })) continue;
     try {

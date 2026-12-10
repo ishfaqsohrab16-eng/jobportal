@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, DownloadSimple, Envelope, FileCsv, FilePdf, FileXls, FileZip, Funnel, MagnifyingGlass, Phone, Tray, X } from "@phosphor-icons/react";
+import { ArrowSquareOut, ArrowsClockwise, Check, Copy, DownloadSimple, LinkSimple, Envelope, FileCsv, FilePdf, FileXls, FileZip, Funnel, MagnifyingGlass, Phone, Tray, X } from "@phosphor-icons/react";
 import {
   APPLICATION_STATUSES,
   APPLICATION_STATUS_LABEL,
@@ -12,7 +12,7 @@ import {
   type ApplicationDTO,
   type ApplicationStatus,
 } from "@digibizz/jobs-shared";
-import { useAdminApplicationsQuery, useAdminOpportunityQuery, useApplicationFacetsQuery, useSetApplicationStatusMutation } from "@/store/api";
+import { useAdminApplicationsQuery, useAdminOpportunityQuery, useApplicationFacetsQuery, useRenewShareLinkMutation, useSetApplicationStatusMutation } from "@/store/api";
 import { useDebouncedValue, useToast, useUrlFilters } from "@/hooks";
 import { useShellHeader } from "@/components/layout/ShellContext";
 import { Avatar, Badge, Button, Drawer, EmptyState, Field, Input, Modal, Pagination, Select, Skeleton, Spinner, Textarea } from "@/components/ui";
@@ -22,6 +22,69 @@ import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/cn";
 
 const KEYS = ["opportunity", "type", "status", "source", "city", "resume", "minExperience", "from", "to", "sort", "q", "page"] as const;
+
+/** The application's own read-only link: anyone with it can view the candidate's details and resume. */
+function ShareLink({ app }: { app: ApplicationDTO }) {
+  const [token, setToken] = useState(app.shareToken ?? null);
+  const [expires, setExpires] = useState(app.shareExpiresAt ?? null);
+  const [renew, { isLoading }] = useRenewShareLinkMutation();
+  const toast = useToast();
+  useEffect(() => {
+    setToken(app.shareToken ?? null);
+    setExpires(app.shareExpiresAt ?? null);
+  }, [app]);
+  if (!token) return null;
+  const url = `${window.location.origin}/shared/applications/${token}`;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Link copied", "Anyone with it can view this application.");
+    } catch {
+      window.prompt("Copy this link", url);
+    }
+  };
+  return (
+    <div className="space-y-2.5 rounded-2xl border border-line p-4">
+      <div className="flex items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
+          <LinkSimple className="size-3.5" /> Share link
+        </p>
+        {expires && <span className="text-xs text-muted">Renews {formatDate(expires)}</span>}
+      </div>
+      <div className="flex gap-2">
+        <Input readOnly value={url} onFocus={(e) => e.currentTarget.select()} className="h-10 font-mono text-xs" aria-label="Share link" />
+        <Button variant="primary" icon={<Copy className="size-4" />} onClick={copy}>
+          Copy
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+        <span>Opens the details, cover letter and resume. No sign-in needed.</span>
+        <span className="flex gap-3">
+          <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-ink-soft hover:text-ink">
+            Open <ArrowSquareOut className="size-3.5" />
+          </a>
+          <button
+            type="button"
+            disabled={isLoading}
+            onClick={async () => {
+              try {
+                const updated = await renew(app.id).unwrap();
+                setToken(updated.shareToken ?? null);
+                setExpires(updated.shareExpiresAt ?? null);
+                toast.success("New link created", "The old link no longer works.");
+              } catch (err) {
+                toast.error("Couldn't create a new link", errorMessage(err));
+              }
+            }}
+            className="inline-flex items-center gap-1 font-medium text-ink-soft hover:text-ink disabled:opacity-50"
+          >
+            <ArrowsClockwise className="size-3.5" /> New link
+          </button>
+        </span>
+      </div>
+    </div>
+  );
+}
 
 function Detail({ app, onClose }: { app: ApplicationDTO | null; onClose: () => void }) {
   const [status, setStatus] = useState<ApplicationStatus>("reviewing");
@@ -90,6 +153,7 @@ function Detail({ app, onClose }: { app: ApplicationDTO | null; onClose: () => v
             </p>
             {app.expectedSalary != null && <p className="mt-2">Expected: <b>PKR {app.expectedSalary.toLocaleString()}</b></p>}
           </div>
+          <ShareLink app={app} />
           {!!app.candidate?.skills.length && (
             <div className="flex flex-wrap gap-1.5">
               {app.candidate.skills.map((s) => (

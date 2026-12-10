@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import mongoose, { Schema, type HydratedDocument, type InferSchemaType, type Types } from "mongoose";
 import {
   ANNOUNCEMENT_TYPES,
@@ -114,6 +115,10 @@ export const OpportunityModel = mongoose.model("Opportunity", opportunitySchema)
 
 /* ----------------------------------------------------------- application */
 
+export const newShareToken = () => crypto.randomBytes(24).toString("base64url");
+export const SHARE_LINK_DAYS = 30;
+export const shareLinkCutoff = (now = Date.now()) => new Date(now - SHARE_LINK_DAYS * 86_400_000);
+
 const applicationSchema = new Schema(
   {
     opportunity: { type: Schema.Types.ObjectId, ref: "Opportunity", required: true, index: true },
@@ -126,6 +131,10 @@ const applicationSchema = new Schema(
     /** Where the candidate came from, e.g. "direct" or a partner slug such as "industechconnect". */
     source: { type: String, default: "direct", index: true },
     resume: { type: fileSchema, default: null },
+    /** Secret for the read-only share link (/shared/applications/<token>). */
+    shareToken: { type: String, default: () => newShareToken(), index: { unique: true, sparse: true } },
+    /** When the current share token was issued; links last SHARE_LINK_DAYS, then are replaced. */
+    shareTokenAt: { type: Date, default: () => new Date() },
     history: [
       new Schema(
         {
@@ -206,3 +215,12 @@ const migrationSchema = new Schema({
   appliedAt: { type: Date, default: () => new Date() },
 });
 export const MigrationModel = mongoose.model("Migration", migrationSchema);
+
+/** Replace an application's share link when it is missing or older than SHARE_LINK_DAYS. Returns true if it changed. */
+export async function refreshShareLink(app: ApplicationDoc, force = false): Promise<boolean> {
+  if (!force && app.shareToken && app.shareTokenAt && app.shareTokenAt > shareLinkCutoff()) return false;
+  app.shareToken = newShareToken();
+  app.shareTokenAt = new Date();
+  await ApplicationModel.updateOne({ _id: app._id }, { $set: { shareToken: app.shareToken, shareTokenAt: app.shareTokenAt } }, { timestamps: false });
+  return true;
+}
