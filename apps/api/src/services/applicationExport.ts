@@ -14,7 +14,7 @@ import {
   type OpportunityType,
 } from "@digibizz/jobs-shared";
 import { escapeRegex } from "../lib/http";
-import { RESUME_DIR } from "../lib/uploads";
+import { logFileAccess, RESUME_DIR, type FileAccess } from "../lib/uploads";
 import { config } from "../config";
 import { ApplicationModel, OpportunityModel, refreshShareLink, UserModel, type Application, type ApplicationDoc, type OpportunityDoc, type UserDoc } from "../models";
 
@@ -253,7 +253,7 @@ export async function sendSpreadsheet(res: Response, docs: ApplicationDoc[], for
  * Stream a ZIP with every matching resume (grouped by opportunity) plus an
  * applications.xlsx whose "Resume" column points at the file inside the ZIP.
  */
-export async function sendResumeZip(res: Response, docs: ApplicationDoc[]) {
+export async function sendResumeZip(res: Response, docs: ApplicationDoc[], access?: FileAccess) {
   const paths = resumePaths(docs);
   const rows = toRows(docs, (a) => paths.get(a.id) ?? "");
   const xlsx = Buffer.from(await buildWorkbook(rows, true).xlsx.writeBuffer());
@@ -273,8 +273,10 @@ export async function sendResumeZip(res: Response, docs: ApplicationDoc[]) {
     const inZip = paths.get(a.id);
     if (!inZip || !a.resume) continue;
     const file = path.join(RESUME_DIR, path.basename(a.resume.storedName));
-    if (fs.existsSync(file)) zip.file(file, { name: inZip });
+    const ok = fs.existsSync(file);
+    if (ok) zip.file(file, { name: inZip });
     else missing.push(inZip);
+    if (access) logFileAccess({ ...access, applicationId: a.id, storedName: a.resume.storedName, dir: RESUME_DIR, mode: "zip", ok, originalName: a.resume.fileName });
   }
   if (missing.length) zip.append(`These resumes are listed but their files are missing on the server:\n\n${missing.join("\n")}\n`, { name: "MISSING-FILES.txt" });
   await zip.finalize();
