@@ -40,7 +40,12 @@ meRouter.put("/resume", resumeUpload, async (req, res) => {
 meRouter.get("/resume", (req, res, next) => {
   const resume = currentUser(req).resume;
   if (!resume) throw notFound("Resume");
-  sendStoredFile(res, next, RESUME_DIR, resume.storedName, resume.fileName);
+  sendStoredFile(res, next, RESUME_DIR, resume.storedName, resume.fileName, {
+    via: "candidate",
+    by: currentUser(req).email,
+    ip: req.ip,
+    originalName: resume.fileName,
+  });
 });
 
 meRouter.delete("/resume", async (req, res) => {

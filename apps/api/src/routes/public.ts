@@ -48,8 +48,16 @@ publicRouter.get("/shared/applications/:token/resume", async (req, res, next) =>
   privateHeaders(res);
   const name = (app.user as unknown as { name?: string })?.name ?? "candidate";
   const fileName = `${name.replace(/[^\w -]/g, "")} - resume${path.extname(app.resume.storedName)}`;
-  if (req.query.download) sendStoredFile(res, next, RESUME_DIR, app.resume.storedName, fileName);
-  else sendStoredFileInline(res, next, RESUME_DIR, app.resume.storedName, fileName, app.resume.mimeType);
+  const access = {
+    via: "shared-link",
+    // Only a prefix: the full token is a password for the page.
+    by: `token:${req.params.token.slice(0, 6)}…`,
+    ip: req.ip,
+    applicationId: app.id,
+    originalName: app.resume.fileName,
+  };
+  if (req.query.download) sendStoredFile(res, next, RESUME_DIR, app.resume.storedName, fileName, access);
+  else sendStoredFileInline(res, next, RESUME_DIR, app.resume.storedName, fileName, app.resume.mimeType, access);
 });
 
 /** Site-wide banners that are switched on and inside their schedule. Shown on every page. */

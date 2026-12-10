@@ -299,7 +299,7 @@ adminRouter.get("/applications/resumes.zip", async (req, res) => {
   const q = query(req, applicationFilterSchema);
   const docs = await findForExport(q);
   if (!docs.some((a) => a.resume)) throw notFound("Resumes for these filters");
-  await sendResumeZip(res, docs);
+  await sendResumeZip(res, docs, { via: "zip", by: currentUser(req).email, ip: req.ip });
 });
 
 adminRouter.patch("/applications/:id/status", async (req, res) => {
@@ -335,7 +335,13 @@ adminRouter.get("/applications/:id/resume", async (req, res, next) => {
   if (!app?.resume) throw notFound("Resume");
   const name = (app.user as unknown as { name?: string })?.name ?? "candidate";
   const ext = path.extname(app.resume.storedName);
-  sendStoredFile(res, next, RESUME_DIR, app.resume.storedName, `${name.replace(/[^\w -]/g, "")} - resume${ext}`);
+  sendStoredFile(res, next, RESUME_DIR, app.resume.storedName, `${name.replace(/[^\w -]/g, "")} - resume${ext}`, {
+    via: "admin",
+    by: currentUser(req).email,
+    ip: req.ip,
+    applicationId: app.id,
+    originalName: app.resume.fileName,
+  });
 });
 
 /* ------------------------------------------------------------ candidates */
